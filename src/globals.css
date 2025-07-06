@@ -1,0 +1,14 @@
+:root {
+  --bg-color: rgb(28, 35, 46);
+}
+
+body {
+  background-color: white;
+  margin: 0;
+
+  font-family: arial;
+}
+
+ul {
+  margin: 0;
+}
