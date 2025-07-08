@@ -1,0 +1,96 @@
+.header-image-div {
+  /* background-color: red; */
+  height: 22rem;
+
+  margin: auto;
+
+  display: flex;
+  align-items: center;
+}
+
+.header-image {
+  height: 18rem;
+  width: 18rem;
+  object-fit: cover;
+ 
+  border-radius: 11rem;
+
+  transition-duration: 1s;
+}
+
+.header-image:hover {
+  height: 20rem;
+  width: 20rem;
+}
+
+.header-info {
+  /* background-color: darkgreen; */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+
+.header {
+  /* border: 1px solid red; */
+  background-color: var(--bg-color);
+  display: grid;
+  grid-template-columns: 22rem 1fr;
+  
+  font-weight: bold;
+  color: white;
+}
+
+.how-are-you {
+  font-size: 2.3em;
+  margin: 4% 0 1% 4%;
+  transition-duration: 1s;
+}
+
+.how-are-you:hover {
+  font-size: 2.5em;
+}
+
+.greeting-text-name {
+  font-size: 4em;
+  margin: 0 0 0 8%;
+  transition-duration: 1s;
+}
+
+.greeting-text-name:hover {
+  font-size: 4.2em;
+}
+
+.greeting-text-student {
+  font-size: 1em;
+  margin: 0 0 0 8%;
+  transition-duration: 1s;
+}
+
+.greeting-text-student:hover {
+  font-size: 1.2em;
+}
+
+.greeting-text-dive {
+  font-size: 1.5em;
+  margin: 2% 0 0 4%;
+  transition-duration: 1s;
+}
+
+.greeting-text-dive:hover {
+  font-size: 1.7em;
+}
+
+.greeting-text {
+  position: relative;
+}
+
+.greeting-text::after {
+  content: "";
+  width: 5%;
+  height: 100%;
+  background-color: rgb(191, 42, 42);
+
+  position: absolute;
+  top: 0;
+  right: 0;
+}

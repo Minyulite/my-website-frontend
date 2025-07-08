@@ -1,13 +1,20 @@
 import { useState } from 'react'
 import reactLogo from './assets/react.svg'
 import viteLogo from '/vite.svg'
+import NavigationBar from './components/NavigationBar'
 import './App.css'
 
-import Profile from './components/Profile'
+import Header from './components/Header'
+import { Outlet } from 'react-router-dom'
 
 function App() {
   return (
-    <Profile />
+    <>
+      <Header />
+      <NavigationBar />
+      <Outlet />
+    </>
+    
   );  
 }
 
