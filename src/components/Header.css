@@ -12,10 +12,13 @@
   height: 18rem;
   width: 18rem;
   object-fit: cover;
+  object-position: 25%;
  
   border-radius: 11rem;
 
   transition-duration: 1s;
+
+  cursor: pointer;
 }
 
 .header-image:hover {
@@ -34,7 +37,7 @@
   /* border: 1px solid red; */
   background-color: var(--bg-color);
   display: grid;
-  grid-template-columns: 22rem 1fr;
+  grid-template-columns: 22rem 1fr 1fr;
   
   font-weight: bold;
   color: white;
@@ -42,7 +45,7 @@
 
 .how-are-you {
   font-size: 2.3em;
-  margin: 4% 0 1% 4%;
+  margin: 3rem 0 1rem 4%;
   transition-duration: 1s;
 }
 
@@ -72,7 +75,7 @@
 
 .greeting-text-dive {
   font-size: 1.5em;
-  margin: 2% 0 0 4%;
+  margin: 1.5rem 0 0 4%;
   transition-duration: 1s;
 }
 
@@ -80,13 +83,27 @@
   font-size: 1.7em;
 }
 
-.greeting-text {
+.philosophy {
   position: relative;
+  display: flex;
+  align-items: center;
+  text-align: center;
+  /* border: 1px solid blue;  */
+
+  min-width: 100px;
+
+  font-family: krub;
+
+  padding-right: 23%;
+
+  line-height: 2rem;
+
+  color: rgb(177, 177, 177);
 }
 
-.greeting-text::after {
+.philosophy::after {
   content: "";
-  width: 5%;
+  width: 10%;
   height: 100%;
   background-color: rgb(191, 42, 42);
 

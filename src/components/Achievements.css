@@ -7,6 +7,8 @@
 
   transition-duration: 0.5s;
   cursor: pointer;
+
+  background-color: rgb(245, 243, 243);
 }
 
 .achievement-div:hover {

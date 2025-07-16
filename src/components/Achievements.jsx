@@ -15,7 +15,7 @@ export default function Achievements() {
     {
       name: "Thailand Olympiad in Informatics 19th",
       image: "src/assets/TOI19.jpg",
-      description: "This competition is about competitive programming. To summarize, the selected studen,ts all over Thailand fought each other for the medals."
+      description: "This competition is about competitive programming. To summarize, the selected students all over Thailand fought each other for the medals."
     },
     {
       name: "Thailand Olympiad in Informatics 19th",
