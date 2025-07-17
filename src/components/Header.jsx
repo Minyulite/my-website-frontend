@@ -1,5 +1,5 @@
 import "./Header.css";
-import profileImage from '../assets/profile-image2.jpg';
+import profileImage from '/assets/profile-image2.jpg';
 import ProfileInfo from "./ProfileInfo";
 import { ProfileInfoContext } from "../utils/contexts/ProfileInfoContext";
 import GreetingText from "./GreetingText";
@@ -9,7 +9,7 @@ import { useState } from "react"
 export default function Header() {
   const [isModal, setModal] = useState(false);
 
-  console.log(profileImage);
+  // console.log(profileImage);
 
   return (
     <>

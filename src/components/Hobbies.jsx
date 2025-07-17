@@ -75,7 +75,7 @@ export default function Hobbies() {
                   </div>
                 )}
               </div>
-              { modalStates[index] && <HobbyModals images={["/src/assets/profile-image.jpg", "/src/assets/profile-image2.jpg"]} setModalStates={setModalStates} index={index} /> }
+              { modalStates[index] && <HobbyModals images={["/assets/profile-image.jpg", "/assets/profile-image2.jpg"]} setModalStates={setModalStates} index={index} /> }
             </React.Fragment>
           )
         })
