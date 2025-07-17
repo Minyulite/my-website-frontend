@@ -8,13 +8,13 @@ export default function Hobbies() {
     {
       name: "Football",
       "media-type": "video",
-      media: "../public/assets/football.mp4",
+      media: "/src/assets/football.mp4",
       description: "Normally, I always play football when I have free time. Not because I really like it but I don't have others thing to do TT. However, it is not that bad. I just practice dribbling and juggling the ball. The most proudest moment about football might be the time I juggled more than 100 times.",
     },
     {
       name: "Snooker",
       "media-type": "image",
-      media: "../public/assets/football.mp4",
+      media: "/src/assets/football.mp4",
       description: "Snooker, for me, might be one of the most underrated sports I have ever played. I mean maybe it is true that it doesn't require that much power and strength. On the other hand, when considering its difficulty, it is very hard to play. I had practiced for almost 2 years, and then stopped when I became highschool student. [I used to be the representative of Chiang Mai to take part on the snooker competition :)]",
     },
   ];
@@ -75,7 +75,7 @@ export default function Hobbies() {
                   </div>
                 )}
               </div>
-              { modalStates[index] && <HobbyModals images={["../public/assets/profile-image.jpg", "../public/assets/profile-image2.jpg"]} setModalStates={setModalStates} index={index} /> }
+              { modalStates[index] && <HobbyModals images={["/src/assets/profile-image.jpg", "/src/assets/profile-image2.jpg"]} setModalStates={setModalStates} index={index} /> }
             </React.Fragment>
           )
         })

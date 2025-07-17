@@ -1,5 +1,5 @@
 import "./Header.css";
-import profileImage from '../../public/assets/profile-image2.jpg';
+import profileImage from '../assets/profile-image2.jpg';
 import ProfileInfo from "./ProfileInfo";
 import { ProfileInfoContext } from "../utils/contexts/ProfileInfoContext";
 import GreetingText from "./GreetingText";
