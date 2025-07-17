@@ -9,6 +9,8 @@ import { useState } from "react"
 export default function Header() {
   const [isModal, setModal] = useState(false);
 
+  console.log(profileImage);
+
   return (
     <>
       <div className="header">
