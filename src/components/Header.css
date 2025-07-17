@@ -116,4 +116,8 @@
   .philosophy {
     display: none;
   }
+
+  .header {
+    grid-template-columns: 22rem 1fr;
+  }
 }
