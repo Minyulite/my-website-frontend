@@ -5,7 +5,14 @@ export default function HobbyModals({ images, setModalStates, index }) {
   const [imageIdx, setImageIdx] = useState(0);
 
   return (
-    <div className="hobby-modals-bg">
+    <div className="hobby-modals-bg" onClick={(e) => {
+      if(e.target === e.currentTarget) {
+        setModalStates(currentState => {
+          currentState[index] = false;
+          return [...currentState];
+        });
+      }
+    }}>
       <button className="hobby-modals-cancel-btn" onClick={() => {
         setModalStates(currentState => {
           currentState[index] = false;
