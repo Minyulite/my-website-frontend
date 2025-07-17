@@ -1,5 +1,5 @@
 import "./Header.css";
-import profileImage from '../assets/profile-image2.jpg';
+import profileImage from '../../public/assets/profile-image2.jpg';
 import ProfileInfo from "./ProfileInfo";
 import { ProfileInfoContext } from "../utils/contexts/ProfileInfoContext";
 import GreetingText from "./GreetingText";
@@ -19,7 +19,7 @@ export default function Header() {
         </div>
         <GreetingText />
         <div className="philosophy">
-          จิตเหนือกายจึงไร้ทุกข์ จิตเหนือสุขจึงรู้ใจ ใจเหนือใจจึงไร้ปัญหา <br />ใจไร้ใจจึงเข้าถึงซึ่งปัญญา ใจปล่อยใจจึงไร้ตัวตน <br /> - คนปล่อยใจ
+          ใจเหนือกายจึงไร้ทุกข์ ใจเหนือสุขจึงรู้ใจ ใจเหนือใจจึงไร้ปัญหา <br />ใจไร้ใจจึงเข้าถึงซึ่งปัญญา ใจปล่อยใจจึงไร้ตัวตน <br /> - คนปล่อยใจ
         </div>
       </div>
       {

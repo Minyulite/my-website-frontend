@@ -111,3 +111,9 @@
   top: 0;
   right: 0;
 }
+
+@media (width <= 900px) {
+  .philosophy {
+    display: none;
+  }
+}
