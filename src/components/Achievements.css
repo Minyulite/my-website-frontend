@@ -4,6 +4,7 @@
   text-align: center;
   grid-template-columns: 1fr 1fr 2fr;
   margin: 20px 2%;
+  padding-right: 1.5rem;
 
   transition-duration: 0.5s;
   cursor: pointer;

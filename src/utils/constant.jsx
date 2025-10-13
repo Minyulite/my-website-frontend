@@ -4,6 +4,7 @@ import Overview from "../components/Overview";
 import ProfileInfo from "../components/ProfileInfo";
 import Hobbies from "../components/Hobbies";
 import { ProfileInfoContext } from "./contexts/ProfileInfoContext";
+import Secret from "../components/Secret";
 
 export const routes = [
   {
@@ -52,7 +53,7 @@ export const routes = [
       },
       {
         path: '/secret',
-        element: <div></div>,
+        element: <Secret />,
       },
     ]
   }

@@ -1,4 +1,55 @@
 .overview {
+  font-size: 1.2em;
+  margin: 1.25rem 2%;
+}
+
+.introduction {
+  border-bottom: 1px solid black;
+  padding-bottom: 20px;
+}
+
+.contacts {
+  border-bottom: 1px solid black;
+  display: flex;
+  align-items: center;
+}
+
+.contact-text {
+  font-weight: bold;
   font-size: 1.5em;
-  margin: 20px 2%;
+}
+
+.contact-text {
+  display: inline-block;
+  margin-right: 3em;
+}
+
+.instagram-logo {
+  /* height: 55px; */
+  height: 3.5rem;
+}
+
+.github-logo {
+  /* width: 70px; */
+  width: 4.4rem;
+}
+
+.contact-logos div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.contact-logos {
+  /* border: 1px solid red; */
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  width: 
+  80%;
+  flex-wrap: wrap;
+}
+
+.email-logo {
+  height: 47px;
 }

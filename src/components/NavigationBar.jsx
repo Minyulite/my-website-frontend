@@ -35,7 +35,7 @@ export default function NavigationBar() {
       }}>Profile</Link>
       <Link className="link achievements-link" to="/achievements" onClick={() => {
         setCurrent("achievements-link");
-      }}>Achievements</Link>
+      }}>Achievements & Activities</Link>
       <Link className="link hobbies-link" to="/hobbies" onClick={() => {
         setCurrent("hobbies-link");
       }}>Hobbies</Link>

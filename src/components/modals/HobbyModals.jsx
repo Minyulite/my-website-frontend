@@ -27,13 +27,20 @@ export default function HobbyModals({ images, setModalStates, index }) {
         ) : (<div style={{opacity: 0}}><button className="change-page-btn left-btn not-show">&lt;</button></div>
         )}
         
-        <div><img className="hobby-image" src={images[imageIdx]} /></div>
+        {images[imageIdx].mediaType === "image"? (
+          <div><img style={{width: "30%"}} src={images[imageIdx].src} /></div>
+        ) : (
+          <video width="30%" controls>
+            <source src={images[imageIdx].src}></source>
+            There is an ERROR!
+          </video>
+        )}
 
         { imageIdx + 1 < images.length? (
           <div><button className="change-page-btn right-btn" onClick={() => {
             setImageIdx(currentState => currentState + 1);
           }}>&gt;</button></div>
-        ) : (<div style={{opacity: 0}}><button className="change-page-btn left-btn not-show">&gt;</button></div>
+        ) : (<div style={{"opacity": 0}}><button className="change-page-btn left-btn not-show">&gt;</button></div>
         )}
         
       </div>
