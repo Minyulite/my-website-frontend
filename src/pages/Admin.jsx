@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { portfolioSchema } from '../../shared/portfolio';
+import { api } from '../lib/api';
+
+const sections = ['profile', 'projects', 'experience', 'achievements', 'hobbies'];
+const profileFields = {
+  name: 'Full name', headline: 'Headline', description: 'Introduction', location: 'Location',
+  birthDate: 'Birth date (optional, public)', email: 'Contact email', imageUrl: 'Portrait URL',
+  resumeUrl: 'Résumé URL', githubUrl: 'GitHub URL', linkedinUrl: 'LinkedIn URL', education: 'Education',
+};
+const entryFields = { title: 'Title', subtitle: 'Role / organization / subtitle', description: 'Description', startDate: 'Start date', endDate: 'End date', imageUrl: 'Image URL', link: 'External link' };
+function Field({ name, label, value, onChange }) {
+  const multiline = ['description', 'education'].includes(name);
+  const type = /Date$/.test(name) ? 'date' : name === 'email' ? 'email' : 'text';
+  return <label>{label}{multiline ? <textarea rows={5} value={value} onChange={e => onChange(e.target.value)} maxLength={name === 'education' ? 2000 : 5000} /> :
+    <input type={type} value={value} onChange={e => onChange(e.target.value)} required={['name', 'title'].includes(name)} maxLength={name.includes('Url') || name === 'link' ? 2000 : 200} />}</label>;
+}
+export default function Admin({ session, identity, snapshot, onSaved, onReload }) {
+  const [saved, setSaved] = useState(false);
+  if (!session) return <section className="page-status"><h1>Owner workspace</h1><p>Sign in with your admin account to edit the portfolio.</p><Link className="button" to="/login">Sign in</Link></section>;
+  if (identity.status === 'loading') return <p className="page-status" role="status">Checking permissions…</p>;
+  if (identity.status === 'error') return <p className="page-status" role="alert">{identity.error} Reload the page to retry.</p>;
+  if (identity.role !== 'admin') return <section className="page-status"><h1>Viewer access</h1><p>Your account can view the portfolio. Editing is reserved for admins.</p><Link to="/">Return to portfolio</Link></section>;
+  if (!snapshot) return <section className="page-status"><p>The portfolio could not be loaded.</p><button onClick={onReload}>Load portfolio</button></section>;
+  return <section className="page editor-page"><p className="eyebrow">Owner workspace</p><h1>Make it yours.</h1><p>Changes become public when you save. Only add information you want to share.</p>
+    {saved && <p className="notice" role="status">Portfolio saved successfully.</p>}
+    <Editor key={snapshot.version} snapshot={snapshot} session={session} onReload={onReload} onSaved={next => { setSaved(true); onSaved(next); }} />
+  </section>;
+}
+function Editor({ snapshot, session, onSaved, onReload }) {
+  const [draft, setDraft] = useState(() => structuredClone(snapshot.content));
+  const [section, setSection] = useState('profile');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(snapshot.content);
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = event => { event.preventDefault(); event.returnValue = ''; };
+    const navigate = event => {
+      if (event.target.closest('a[href]') && !window.confirm('Discard your unsaved changes?')) {
+        event.preventDefault(); event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', unload);
+    document.addEventListener('click', navigate, true);
+    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
+  }, [dirty]);
+  function profileChange(key, value) { setDraft(old => ({ ...old, profile: { ...old.profile, [key]: value } })); }
+  function entryChange(id, key, value) {
+    setDraft(old => ({ ...old, [section]: old[section].map(item => item.id === id ? { ...item, [key]: value } : item) }));
+  }
+  function addEntry() {
+    setDraft(old => ({ ...old, [section]: [...old[section], { id: crypto.randomUUID(), title: 'New entry', subtitle: '', description: '', startDate: '', endDate: '', imageUrl: '', link: '' }] }));
+  }
+  function removeEntry(id) {
+    if (window.confirm('Remove this entry? Save to publish the removal.')) setDraft(old => ({ ...old, [section]: old[section].filter(item => item.id !== id) }));
+  }
+  function moveEntry(index, offset) {
+    setDraft(old => {
+      const items = [...old[section]];
+      [items[index], items[index + offset]] = [items[index + offset], items[index]];
+      return { ...old, [section]: items };
+    });
+  }
+  async function save(event) {
+    event.preventDefault(); setError('');
+    const result = portfolioSchema.safeParse({ ...draft, profile: { ...draft.profile, skills: draft.profile.skills.map(value => value.trim()).filter(Boolean) } });
+    if (!result.success) { setError(result.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')); return; }
+    setBusy(true);
+    try { onSaved(await api('/api/portfolio', { token: session.access_token, body: { version: snapshot.version, content: result.data } })); }
+    catch (err) { setError(err.message); if (err.status === 409) setConflict(true); }
+    finally { setBusy(false); }
+  }
+  return <div className="editor"><nav className="editor-nav" aria-label="Editor sections">{sections.map(key => <button key={key} className={section === key ? 'selected' : 'secondary'} onClick={() => setSection(key)}>{key}</button>)}</nav>
+    <form onSubmit={save}>
+      <fieldset disabled={busy}><legend className="sr-only">Edit {section}</legend>
+      {section === 'profile' ? <div className="form-grid">{Object.entries(profileFields).map(([key, label]) => <Field key={key} name={key} label={label} value={draft.profile[key]} onChange={value => profileChange(key, value)} />)}
+        <label>Skills (one per line)<textarea rows={5} value={draft.profile.skills.join('\n')} onChange={event => profileChange('skills', event.target.value.split('\n'))} /></label>
+      </div> : <>
+        {draft[section].map((item, index) => <article className="entry-editor" key={item.id}><div className="section-heading"><h2>{index + 1}. {item.title}</h2><div className="actions">
+          <button type="button" className="secondary" disabled={index === 0} onClick={() => moveEntry(index, -1)} aria-label={`Move ${item.title} up`}>↑</button>
+          <button type="button" className="secondary" disabled={index === draft[section].length - 1} onClick={() => moveEntry(index, 1)} aria-label={`Move ${item.title} down`}>↓</button>
+          <button type="button" className="danger" onClick={() => removeEntry(item.id)}>Remove</button></div></div>
+          <div className="form-grid">{Object.entries(entryFields).map(([key, label]) => <Field key={key} name={key} label={label} value={item[key]} onChange={value => entryChange(item.id, key, value)} />)}</div></article>)}
+        {!draft[section].length && <p className="empty-state">No entries yet. Add your first one below.</p>}
+        <button type="button" className="secondary" onClick={addEntry} disabled={draft[section].length >= 100}>+ Add entry</button>
+      </>}
+      </fieldset>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <div className="save-bar"><span>{dirty ? 'Unsaved changes' : 'All changes saved'} · Version {snapshot.version}</span><div className="actions">
+        <button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm('Discard your edits and load the latest version?')) { setDraft(structuredClone(snapshot.content)); setConflict(false); setError(''); onReload(); } }}>Reload latest</button>
+        <button disabled={busy || !dirty || conflict}>{busy ? 'Saving…' : 'Save portfolio'}</button></div></div>
+    </form>
+  </div>;
+}
