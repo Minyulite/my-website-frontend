@@ -5,11 +5,12 @@ import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { updateSchema } from '../../shared/portfolio.js';
 import type { Database } from './database.js';
+import { imageUploadRouter, type ImageStorage } from './images.js';
 
 export interface Config { supabaseUrl: string; supabaseKey: string; origins: string[] }
 export type ClientFactory = (token?: string) => SupabaseClient<Database>;
 
-export function createApp(config: Config, factory?: ClientFactory) {
+export function createApp(config: Config, factory?: ClientFactory, images?: ImageStorage) {
   const client: ClientFactory = factory ?? ((token?: string) => createClient<Database>(config.supabaseUrl, config.supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: token ? { headers: { Authorization: `Bearer ${token}` } } : {},
@@ -18,7 +19,7 @@ export function createApp(config: Config, factory?: ClientFactory) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render's reverse proxy
   app.use(helmet());
-  app.use(cors({ origin: config.origins, methods: ['GET', 'PUT'], allowedHeaders: ['Content-Type', 'Authorization'] }));
+  app.use(cors({ origin: config.origins, methods: ['GET', 'PUT', 'POST'], allowedHeaders: ['Content-Type', 'Authorization'] }));
   app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use(express.json({ limit: '1mb' }));
   app.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
@@ -42,6 +43,7 @@ export function createApp(config: Config, factory?: ClientFactory) {
     next();
   });
   app.get('/api/me', (_req, res) => { res.json({ id: res.locals.userId, role: res.locals.role }); });
+  app.use('/api/uploads', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }), imageUploadRouter(images));
   app.put('/api/portfolio', async (req, res) => {
     if (res.locals.role !== 'admin') { res.status(403).json({ error: 'Only admins can edit the portfolio.' }); return; }
     const parsed = updateSchema.safeParse(req.body);

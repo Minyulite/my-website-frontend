@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
 import { supabase, configurationReady } from './lib/supabase';
 import { api } from './lib/api';
 import Portfolio from './pages/Portfolio';
 import Login from './pages/Login';
-import Admin from './pages/Admin';
+const Admin = lazy(() => import('./pages/Admin'));
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -61,7 +61,7 @@ export default function App() {
       {authError && <p role="alert" className="notice error">{authError}</p>}
       <Routes>
         <Route path="/login" element={<Login session={session} identity={currentIdentity} />} />
-        <Route path="/admin" element={<><Admin session={session} identity={currentIdentity} snapshot={snapshot} onSaved={setSnapshot} onReload={loadPortfolio} />{loadError && <p className="notice error" role="alert">{loadError}</p>}</>} />
+        <Route path="/admin" element={<><Suspense fallback={<p className="page-status" role="status">Loading editor…</p>}><Admin session={session} identity={currentIdentity} snapshot={snapshot} onSaved={setSnapshot} onReload={loadPortfolio} /></Suspense>{loadError && <p className="notice error" role="alert">{loadError}</p>}</>} />
         {['/', '/profile', '/projects', '/experience', '/achievements', '/hobbies'].map(path =>
           <Route key={path} path={path} element={loading ? <p className="page-status" role="status">Loading portfolio…</p> : loadError ?
             <div className="page-status" role="alert"><p>{loadError}</p><button onClick={loadPortfolio}>Try again</button></div> : <Portfolio content={snapshot?.content} />} />)}

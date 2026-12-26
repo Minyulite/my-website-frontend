@@ -34,7 +34,7 @@ Editable content: name, headline, introduction, location, optional public birth 
 
 Do not grant client write access to `admins`, disable RLS, or put secret/service-role keys in `VITE_*` variables. All portfolio fields are public, including birth date and contact details if filled in. Account emails are held by Supabase Auth separately.
 
-Images currently use HTTPS URLs or existing `/assets/` files. You can upload assets through the Supabase Storage dashboard and paste public URLs into the editor; in-app file uploads and video editing are not implemented. Existing videos remain in the repository but are not loaded by the renovated frontend.
+Admins can upload portrait and entry images directly to Google Cloud Storage through the API. Follow the [step-by-step GCP setup guide](docs/google-cloud-storage.md) to create a bucket and configure local/Render credentials. JPEG, PNG, and WebP images up to 5 MiB are validated, resized, stripped of metadata, and converted to WebP. Existing HTTPS URLs and `/assets/` images still work. Uploads become public objects immediately; save the portfolio to publish their references. Unused objects are not automatically deleted. No Supabase migration is needed. Existing videos remain in the repository but are not loaded by the renovated frontend.
 
 ## 2. Run locally
 
@@ -121,5 +121,6 @@ Live authentication, SQL migration execution, persistence, and hosting require y
 - `shared/`: Zod validation used by both apps, original content seed.
 - `supabase/`: schema, access policies, and initial content.
 - `server/test/`: API and validation tests.
+- `docs/google-cloud-storage.md`: GCP bucket, IAM, local credential, and Render upload setup.
 
 References: [Supabase token verification](https://supabase.com/docs/reference/javascript/auth-getuser), [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security), [Render Node deployment](https://render.com/docs/deploy-node-express-app).

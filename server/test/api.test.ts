@@ -4,9 +4,14 @@ import request from 'supertest';
 import { createApp, type ClientFactory } from '../src/app.js';
 import { seedPortfolio } from '../../shared/seed.js';
 import { portfolioSchema } from '../../shared/portfolio.js';
+import sharp from 'sharp';
+import type { ImageStorage } from '../src/images.js';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
 
 const config = { supabaseUrl: 'https://example.supabase.co', supabaseKey: 'test', origins: ['https://portfolio.example'] };
-function fixture({ role = 'admin', valid = true, conflict = false, dbError = false } = {}) {
+function fixture({ role = 'admin', valid = true, conflict = false, dbError = false, images }: {
+  role?: string; valid?: boolean; conflict?: boolean; dbError?: boolean; images?: ImageStorage;
+} = {}) {
   let written: unknown;
   let writeFilters: unknown[] = [];
   const factory = ((token?: string) => ({
@@ -24,7 +29,7 @@ function fixture({ role = 'admin', valid = true, conflict = false, dbError = fal
       return builder;
     },
   })) as unknown as ClientFactory;
-  return { app: createApp(config, factory), written: () => written, filters: () => writeFilters };
+  return { app: createApp(config, factory, images), written: () => written, filters: () => writeFilters };
 }
 test('public visitors can read portfolio; credentials are not needed', async () => {
   const { app } = fixture();
@@ -83,4 +88,74 @@ test('CORS only allows the configured frontend origin', async () => {
   assert.equal(allowed.headers['access-control-allow-origin'], config.origins[0]);
   const other = await request(app).get('/health').set('Origin', 'https://other.example').expect(200);
   assert.equal(other.headers['access-control-allow-origin'], undefined);
+});
+
+const testImageUrl = 'https://storage.googleapis.com/test-bucket/images/test.webp';
+const fakeImages: ImageStorage = { save: async () => ({ url: testImageUrl }) };
+const pngImage = () => sharp({ create: { width: 32, height: 24, channels: 3, background: '#27654f' } }).png().toBuffer();
+
+test('anonymous, expired sessions and viewers cannot upload images', async () => {
+  for (const [options, token, status] of [
+    [{}, '', 401], [{ valid: false }, 'bad', 401], [{ role: 'viewer' }, 'viewer', 403],
+  ] as const) {
+    const call = request(fixture({ ...options, images: fakeImages }).app).post('/api/uploads/images');
+    if (token) call.set('Authorization', `Bearer ${token}`);
+    await call.attach('image', await pngImage(), { filename: 'photo.png', contentType: 'image/png' }).expect(status);
+  }
+});
+test('admin uploads re-encode actual image bytes as metadata-free WebP', async () => {
+  let stored: Buffer | undefined;
+  const images: ImageStorage = { save: async buffer => { stored = buffer; return { url: testImageUrl }; } };
+  const input = await sharp(await pngImage()).withMetadata().png().toBuffer();
+  assert.ok((await sharp(input).metadata()).exif);
+  const result = await request(fixture({ images }).app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', input, { filename: '../../untrusted.png', contentType: 'image/png' }).expect(201);
+  assert.equal(result.body.url, testImageUrl);
+  const metadata = await sharp(stored).metadata();
+  assert.equal(metadata.format, 'webp');
+  assert.equal(metadata.width, 32); assert.equal(metadata.height, 24);
+  assert.equal(metadata.exif, undefined); assert.equal(metadata.icc, undefined);
+  assert.equal(result.body.size, stored?.length);
+});
+test('JPEG, PNG and WebP are accepted and oversized dimensions are resized', async () => {
+  for (const format of ['jpeg', 'png', 'webp'] as const) {
+    const input = await sharp({ create: { width: 2200, height: 1100, channels: 3, background: '#123456' } })[format]().toBuffer();
+    const result = await request(fixture({ images: fakeImages }).app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+      .attach('image', input, { filename: `image.${format}`, contentType: `image/${format}` }).expect(201);
+    assert.equal(result.body.width, 1920); assert.equal(result.body.height, 960);
+  }
+});
+test('unconfigured storage returns actionable 503', async () => {
+  const result = await request(fixture().app).post('/api/uploads/images').set('Authorization', 'Bearer owner').expect(503);
+  assert.match(result.body.error, /GCS_BUCKET_NAME/);
+});
+test('missing files, wrong form fields, SVG and spoofed files do not reach storage', async () => {
+  let writes = 0;
+  const f = fixture({ images: { save: async () => { writes++; return { url: testImageUrl }; } } });
+  const call = () => request(f.app).post('/api/uploads/images').set('Authorization', 'Bearer owner');
+  await call().expect(400);
+  await call().attach('wrongField', await pngImage(), 'image.png').expect(400);
+  await call().attach('image', Buffer.from('<svg/>'), { filename: 'x.svg', contentType: 'image/svg+xml' }).expect(415);
+  await call().attach('image', Buffer.from('<svg/>'), { filename: 'x.png', contentType: 'image/png' }).expect(400);
+  await call().attach('image', await pngImage(), { filename: 'x.jpg', contentType: 'image/jpeg' }).expect(400);
+  assert.equal(writes, 0);
+});
+test('file and pixel limits reject oversized images before storage', async () => {
+  const f = fixture({ images: { save: async () => { assert.fail('must not store rejected images'); } } });
+  await request(f.app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', Buffer.alloc(MAX_IMAGE_BYTES + 1), { filename: 'large.png', contentType: 'image/png' }).expect(413);
+  const input = await sharp({ create: { width: 5000, height: Math.ceil(MAX_IMAGE_PIXELS / 5000) + 1, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  await request(f.app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', input, { filename: 'pixels.png', contentType: 'image/png' }).expect(400);
+});
+test('storage failures do not disclose credentials or provider errors', async () => {
+  const f = fixture({ images: { save: async () => { throw new Error('sensitive provider details'); } } });
+  const result = await request(f.app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', await pngImage(), { filename: 'image.png', contentType: 'image/png' }).expect(502);
+  assert.ok(!JSON.stringify(result.body).includes('sensitive provider details'));
+});
+test('upload preflight permits POST from the configured frontend', async () => {
+  const result = await request(fixture().app).options('/api/uploads/images').set('Origin', config.origins[0])
+    .set('Access-Control-Request-Method', 'POST').set('Access-Control-Request-Headers', 'authorization').expect(204);
+  assert.match(result.headers['access-control-allow-methods'], /POST/);
 });

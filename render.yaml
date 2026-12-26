@@ -14,3 +14,9 @@ services:
         sync: false
       - key: FRONTEND_ORIGINS
         sync: false
+      # Add the credential JSON as a Secret File in Render, not in this repository.
+      # Optional until image uploads are configured. See docs/google-cloud-storage.md.
+      - key: GCS_BUCKET_NAME
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/gcp-service-account.json
