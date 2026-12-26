@@ -2,31 +2,38 @@ import { randomUUID } from 'node:crypto';
 import { Router, type ErrorRequestHandler } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
-import { Storage } from '@google-cloud/storage';
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from './database.js';
+import { IMAGE_BUCKET, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
 
 export interface StoredImage { url: string }
-export interface ImageStorage { save: (buffer: Buffer) => Promise<StoredImage> }
+export interface ImageStorage { save: (buffer: Buffer, client: SupabaseClient<Database>) => Promise<StoredImage> }
 
-// Uses Application Default Credentials: a local credential file or Render secret file.
-// The browser never receives Google credentials or chooses an object path.
-export function createImageStorage(bucketName: string): ImageStorage {
-  const bucket = new Storage({ retryOptions: { totalTimeout: 30_000 } }).bucket(bucketName);
+class StorageSetupError extends Error {}
+
+// Use the verified caller's Supabase client so Storage RLS independently enforces admin access.
+// No service-role key, separate storage credentials or client-selected object paths are needed.
+export function createImageStorage(): ImageStorage {
   return {
-    async save(buffer) {
+    async save(buffer, client) {
       const objectName = `images/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.webp`;
-      await bucket.file(objectName).save(buffer, {
-        resumable: false,
-        preconditionOpts: { ifGenerationMatch: 0 },
-        metadata: { contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable' },
+      const bucket = client.storage.from(IMAGE_BUCKET);
+      const { error } = await bucket.upload(objectName, buffer, {
+        contentType: 'image/webp', cacheControl: '31536000', upsert: false,
       });
-      return { url: `https://storage.googleapis.com/${bucket.name}/${objectName}` };
+      if (error) {
+        if (error.message === 'Bucket not found' || error.statusCode === '404') {
+          throw new StorageSetupError('Image uploads need database setup. Run supabase/migrations/002_image_storage.sql in Supabase SQL Editor.');
+        }
+        throw error;
+      }
+      return { url: bucket.getPublicUrl(objectName).data.publicUrl };
     },
   };
 }
 
 class InvalidImage extends Error {}
-export function imageUploadRouter(storage?: ImageStorage) {
+export function imageUploadRouter(storage: ImageStorage) {
   const router = Router();
   const parse = multer({
     storage: multer.memoryStorage(),
@@ -40,7 +47,6 @@ export function imageUploadRouter(storage?: ImageStorage) {
   router.post('/images', (req, res, next) => {
     // This router is mounted after session verification. Check the role before buffering files.
     if (res.locals.role !== 'admin') { res.status(403).json({ error: 'Only admins can upload images.' }); return; }
-    if (!storage) { res.status(503).json({ error: 'Image uploads are not configured. Set GCS_BUCKET_NAME and Google credentials on the backend.' }); return; }
     next();
   }, parse, async (req, res) => {
     if (!req.file) { res.status(400).json({ error: 'Choose an image to upload.' }); return; }
@@ -63,11 +69,12 @@ export function imageUploadRouter(storage?: ImageStorage) {
       res.status(400).json({ error: 'Cannot read this image. Use a non-animated JPEG, PNG or WebP up to 20 megapixels.' }); return;
     }
     try {
-      const { url } = await storage!.save(buffer); // Configuration checked before multipart parsing.
+      const { url } = await storage.save(buffer, res.locals.db as SupabaseClient<Database>);
       res.status(201).json({ url, width, height, size: buffer.length });
-    } catch {
-      console.error('Image storage write failed. Check Google credentials, bucket name and bucket permissions.');
-      res.status(502).json({ error: 'Image upload failed. Check the backend Google Cloud configuration and try again.' });
+    } catch (error) {
+      if (error instanceof StorageSetupError) { res.status(503).json({ error: error.message }); return; }
+      console.error('Image storage write failed. Check the Supabase Storage bucket, policies and usage limits.');
+      res.status(502).json({ error: 'Image upload failed. Check Supabase Storage setup and usage limits, then try again.' });
     }
   });
   const uploadError: ErrorRequestHandler = (error, _req, res, next) => {

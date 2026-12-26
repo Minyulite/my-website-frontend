@@ -9,13 +9,22 @@ import type { ImageStorage } from '../src/images.js';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
 
 const config = { supabaseUrl: 'https://example.supabase.co', supabaseKey: 'test', origins: ['https://portfolio.example'] };
-function fixture({ role = 'admin', valid = true, conflict = false, dbError = false, images }: {
+function fixture({ role = 'admin', valid = true, conflict = false, dbError = false, images, storageError }: {
   role?: string; valid?: boolean; conflict?: boolean; dbError?: boolean; images?: ImageStorage;
+  storageError?: { message: string; statusCode: string };
 } = {}) {
   let written: unknown;
   let writeFilters: unknown[] = [];
+  const uploads: { token?: string; bucket: string; path: string; options: unknown }[] = [];
   const factory = ((token?: string) => ({
     auth: { getUser: async () => ({ data: { user: valid ? { id: 'owner' } : null }, error: valid ? null : new Error('invalid') }) },
+    storage: { from: (bucket: string) => ({
+      upload: async (path: string, _buffer: Buffer, options: unknown) => {
+        uploads.push({ token, bucket, path, options });
+        return { data: storageError ? null : { path }, error: storageError || null };
+      },
+      getPublicUrl: (path: string) => ({ data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/${bucket}/${path}` } }),
+    }) },
     from: (table: string) => {
       const builder = {
         select: () => builder,
@@ -29,7 +38,7 @@ function fixture({ role = 'admin', valid = true, conflict = false, dbError = fal
       return builder;
     },
   })) as unknown as ClientFactory;
-  return { app: createApp(config, factory, images), written: () => written, filters: () => writeFilters };
+  return { app: createApp(config, factory, images), written: () => written, filters: () => writeFilters, uploads };
 }
 test('public visitors can read portfolio; credentials are not needed', async () => {
   const { app } = fixture();
@@ -90,7 +99,7 @@ test('CORS only allows the configured frontend origin', async () => {
   assert.equal(other.headers['access-control-allow-origin'], undefined);
 });
 
-const testImageUrl = 'https://storage.googleapis.com/test-bucket/images/test.webp';
+const testImageUrl = 'https://example.supabase.co/storage/v1/object/public/portfolio-images/images/test.webp';
 const fakeImages: ImageStorage = { save: async () => ({ url: testImageUrl }) };
 const pngImage = () => sharp({ create: { width: 32, height: 24, channels: 3, background: '#27654f' } }).png().toBuffer();
 
@@ -125,9 +134,32 @@ test('JPEG, PNG and WebP are accepted and oversized dimensions are resized', asy
     assert.equal(result.body.width, 1920); assert.equal(result.body.height, 960);
   }
 });
-test('unconfigured storage returns actionable 503', async () => {
-  const result = await request(fixture().app).post('/api/uploads/images').set('Authorization', 'Bearer owner').expect(503);
-  assert.match(result.body.error, /GCS_BUCKET_NAME/);
+test('default storage uses the verified caller, public image bucket and unique non-overwriting paths', async () => {
+  const f = fixture();
+  for (let i = 0; i < 2; i++) {
+    const result = await request(f.app).post('/api/uploads/images').set('Authorization', 'Bearer owner')
+      .attach('image', await pngImage(), { filename: 'photo.png', contentType: 'image/png' }).expect(201);
+    const upload = f.uploads[i];
+    assert.equal(upload.token, 'owner');
+    assert.equal(upload.bucket, 'portfolio-images');
+    assert.match(upload.path, /^images\/\d{4}-\d{2}\/[0-9a-f-]{36}\.webp$/);
+    assert.deepEqual(upload.options, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+    assert.equal(result.body.url, `https://example.supabase.co/storage/v1/object/public/portfolio-images/${upload.path}`);
+  }
+  assert.notEqual(f.uploads[0].path, f.uploads[1].path);
+});
+test('missing Supabase bucket returns an actionable setup error', async () => {
+  const result = await request(fixture({ storageError: { message: 'Bucket not found', statusCode: '404' } }).app)
+    .post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', await pngImage(), { filename: 'photo.png', contentType: 'image/png' }).expect(503);
+  assert.match(result.body.error, /002_image_storage.sql/);
+});
+test('Storage RLS denial does not return a successful upload URL', async () => {
+  const result = await request(fixture({ storageError: { message: 'new row violates row-level security policy', statusCode: '403' } }).app)
+    .post('/api/uploads/images').set('Authorization', 'Bearer owner')
+    .attach('image', await pngImage(), { filename: 'photo.png', contentType: 'image/png' }).expect(502);
+  assert.equal(result.body.url, undefined);
+  assert.match(result.body.error, /Supabase Storage/);
 });
 test('missing files, wrong form fields, SVG and spoofed files do not reach storage', async () => {
   let writes = 0;

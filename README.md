@@ -17,7 +17,7 @@ Editable content: name, headline, introduction, location, optional public birth 
 ## 1. Set up Supabase
 
 1. Create a Supabase project. Copy the project URL and **publishable** key from project settings.
-2. In SQL Editor, run [the migration](supabase/migrations/001_portfolio.sql), then [the seed](supabase/seed.sql). The seed preserves the original portfolio information; projects and unknown dates are intentionally empty. It does not overwrite existing content. Run the migration once, not on every deploy.
+2. In SQL Editor, run [the portfolio migration](supabase/migrations/001_portfolio.sql), [the image storage migration](supabase/migrations/002_image_storage.sql), then [the seed](supabase/seed.sql). The seed preserves the original portfolio information; projects and unknown dates are intentionally empty. It does not overwrite existing content. Run migration 001 once, not on every deploy. For an existing project, run only the new migration 002 to enable Supabase image uploads.
 3. Enable email/password authentication. Keep email confirmation enabled. Set the Site URL to your frontend URL and allow `http://localhost:5173/login` plus `https://YOUR_FRONTEND/login` as redirect URLs. Set a minimum password length of 12 in Supabase as well as the frontend. Configure production SMTP for reliable confirmation/reset emails, and configure Auth rate limits/CAPTCHA as appropriate for public registration.
 4. Create your account through `/login` → **Create a viewer account**, confirm its email, then copy its UUID from Supabase Authentication → Users.
 5. As project owner, run this SQL, replacing the placeholder with your user UUID:
@@ -34,7 +34,7 @@ Editable content: name, headline, introduction, location, optional public birth 
 
 Do not grant client write access to `admins`, disable RLS, or put secret/service-role keys in `VITE_*` variables. All portfolio fields are public, including birth date and contact details if filled in. Account emails are held by Supabase Auth separately.
 
-Admins can upload portrait and entry images directly to Google Cloud Storage through the API. Follow the [step-by-step GCP setup guide](docs/google-cloud-storage.md) to create a bucket and configure local/Render credentials. JPEG, PNG, and WebP images up to 5 MiB are validated, resized, stripped of metadata, and converted to WebP. Existing HTTPS URLs and `/assets/` images still work. Uploads become public objects immediately; save the portfolio to publish their references. Unused objects are not automatically deleted. No Supabase migration is needed. Existing videos remain in the repository but are not loaded by the renovated frontend.
+Admins can upload portrait and entry images to Supabase Storage through the API. Follow the [image storage setup guide](docs/supabase-storage.md) and run migration 002 to create the public `portfolio-images` bucket and admin-only upload policies. The API uses the admin's verified session and the existing publishable key, so no extra credentials or service-role key are needed. JPEG, PNG, and WebP images up to 5 MiB are validated, resized, stripped of metadata, and converted to WebP. Existing HTTPS URLs and `/assets/` images still work. Uploads become public objects immediately; save the portfolio to publish their references. Unused objects are not automatically deleted. Existing videos remain in the repository but are not loaded by the renovated frontend.
 
 ## 2. Run locally
 
@@ -121,6 +121,6 @@ Live authentication, SQL migration execution, persistence, and hosting require y
 - `shared/`: Zod validation used by both apps, original content seed.
 - `supabase/`: schema, access policies, and initial content.
 - `server/test/`: API and validation tests.
-- `docs/google-cloud-storage.md`: GCP bucket, IAM, local credential, and Render upload setup.
+- `docs/supabase-storage.md`: image bucket setup, upload permissions, and migration from GCP.
 
 References: [Supabase token verification](https://supabase.com/docs/reference/javascript/auth-getuser), [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security), [Render Node deployment](https://render.com/docs/deploy-node-express-app).

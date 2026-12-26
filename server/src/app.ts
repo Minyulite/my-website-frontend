@@ -5,12 +5,12 @@ import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { updateSchema } from '../../shared/portfolio.js';
 import type { Database } from './database.js';
-import { imageUploadRouter, type ImageStorage } from './images.js';
+import { createImageStorage, imageUploadRouter, type ImageStorage } from './images.js';
 
 export interface Config { supabaseUrl: string; supabaseKey: string; origins: string[] }
 export type ClientFactory = (token?: string) => SupabaseClient<Database>;
 
-export function createApp(config: Config, factory?: ClientFactory, images?: ImageStorage) {
+export function createApp(config: Config, factory?: ClientFactory, images: ImageStorage = createImageStorage()) {
   const client: ClientFactory = factory ?? ((token?: string) => createClient<Database>(config.supabaseUrl, config.supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: token ? { headers: { Authorization: `Bearer ${token}` } } : {},
