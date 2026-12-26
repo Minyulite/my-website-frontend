@@ -209,7 +209,7 @@ test('admin file deletion runs after a successful save, uses caller credentials 
   assert.deepEqual(result.body.imageDeletion.failedUrls, []);
   assert.deepEqual(f.deletions, [{ token: 'owner', bucket: 'portfolio-images', paths: ['images/2026-12/10000000-0000-4000-8000-000000000001.webp'] }]);
 });
-test('normal saves and Clear image do not delete stored files', async () => {
+test('saves without an explicit deletion request keep stored files', async () => {
   const f = fixture();
   const body = deletionBody(); body.deleteImageUrls = []; body.content.profile.imageUrl = '';
   await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(200);

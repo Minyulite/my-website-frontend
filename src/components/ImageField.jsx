@@ -36,7 +36,7 @@ export default function ImageField({ label, value, onChange, token, onBusyChange
     {uploading && <p role="status">Uploading image…</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
     {notice && <p role="status" className="muted">{notice}</p>}
-    {value && <div className="image-preview"><img src={value} alt={`${label} preview`} /><button type="button" className="secondary" onClick={() => { onChange(''); setNotice('Image removed from this draft. Save portfolio to publish this change.'); }}>Clear image</button>
+    {value && <div className="image-preview"><img src={value} alt={`${label} preview`} />
       {managedImagePath(value, import.meta.env.VITE_SUPABASE_URL) && <button type="button" className="danger" onClick={() => {
         if (!window.confirm('Delete this image from Supabase when you save? This removes the stored file for everyone.')) return;
         onDeleteImage(value); onChange(''); setNotice('Image scheduled for deletion. Save portfolio to delete the stored file.');

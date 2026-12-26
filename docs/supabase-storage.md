@@ -46,7 +46,7 @@ For Render, deploy the updated backend using the existing build/start commands. 
 3. Wait for the preview, then click **Save portfolio**.
 4. Refresh the public page, including in a signed-out/incognito window. The image URL should use your Supabase project's `/storage/v1/object/public/portfolio-images/` endpoint.
 
-The **Use an existing image URL instead** option still supports older assets. Clearing or replacing an image does not delete its stored file. Check **Storage → Usage** and the project's current [plan allowances](https://supabase.com/pricing).
+The **Use an existing image URL instead** option still supports older assets. Replacing an image does not delete its previous stored file. Check **Storage → Usage** and the project's current [plan allowances](https://supabase.com/pricing).
 
 ## Delete an image from the website
 
@@ -54,7 +54,7 @@ The **Use an existing image URL instead** option still supports older assets. Cl
 2. In `/admin`, click **Delete image** beside an uploaded Supabase image and confirm. This clears the image from the draft and schedules its stored file for deletion.
 3. Click **Save portfolio**. The API validates and saves the portfolio first, then calls Supabase Storage to delete the file. It rejects the save if the image is still used elsewhere in the draft. Conflicting or failed saves do not delete files.
 
-**Clear image** only removes the reference. **Keep stored files** cancels scheduled file deletion while retaining other draft edits. **Reload latest** can discard unsaved removal/deletion requests. Deleting an entire entry does not automatically delete its image: use **Delete image** before removing the entry if you want both removed.
+**Keep stored files** cancels scheduled file deletion while retaining other draft edits. **Reload latest** can discard unsaved removal/deletion requests. Deleting an entire entry does not automatically delete its image: use **Delete image** before removing the entry if you want both removed.
 
 Only URLs generated for this project's `portfolio-images` bucket show the delete action. External images and `/assets/` files cannot be deleted through this feature. If the portfolio saves but Storage deletion fails, the editor reports the remaining files and lets you save again to retry; it does not claim those files were deleted. Files that were already removed outside the website may need **Keep stored files** to dismiss their retry request.
 
