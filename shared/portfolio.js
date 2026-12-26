@@ -37,4 +37,5 @@ export const portfolioSchema = z.object({
 
 export const updateSchema = z.object({
   version: z.number().int().nonnegative(), content: portfolioSchema,
+  deleteImageUrls: z.array(z.string().max(2000)).max(100).default([]),
 }).strict();

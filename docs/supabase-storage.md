@@ -4,7 +4,7 @@ Images are stored in a public Supabase Storage bucket named `portfolio-images`. 
 
 ## 1. Run the storage migration
 
-In your existing Supabase project, open **SQL Editor → New query**, paste [002_image_storage.sql](../supabase/migrations/002_image_storage.sql), and run it.
+In your existing Supabase project, open **SQL Editor → New query**, paste [002_image_storage.sql](../supabase/migrations/002_image_storage.sql), and run it. Then run [003_image_deletion.sql](../supabase/migrations/003_image_deletion.sql) to enable deleting stored images from the website. Both are safe to run again.
 
 This requires [001_portfolio.sql](../supabase/migrations/001_portfolio.sql) to have been run already. Do not rerun migration 001 on an existing project. Migration 002 is safe to run again and preserves existing portfolio data and images.
 
@@ -14,7 +14,7 @@ Migration 002 creates:
 - An insert policy for signed-in users listed in `public.admins`, limited to `images/` paths ending in `.webp`.
 - Restrictive policies preventing anonymous users and viewers from managing objects in this bucket, including when broader policies exist for other buckets.
 
-Public downloads do not need an RLS SELECT policy. The migration grants no listing, overwrite or deletion access. All uploaded images are public immediately, even before you save the portfolio. [Bucket access model](https://supabase.com/docs/guides/storage/buckets/fundamentals)
+Public downloads do not need an RLS SELECT policy. Migration 003 adds admin-only SELECT and DELETE policies so the Storage API can delete unused images; a database policy protects images referenced by the saved portfolio. No overwrite access is granted. All uploaded images are public immediately, even before you save the portfolio. [Bucket access model](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 
 ## 2. Keep your existing environment variables
 
@@ -46,7 +46,19 @@ For Render, deploy the updated backend using the existing build/start commands. 
 3. Wait for the preview, then click **Save portfolio**.
 4. Refresh the public page, including in a signed-out/incognito window. The image URL should use your Supabase project's `/storage/v1/object/public/portfolio-images/` endpoint.
 
-The **Use an existing image URL instead** option still supports older assets. Clearing or replacing an image does not delete its stored file. Remove unused files through the Supabase dashboard only after confirming they are no longer referenced. Check **Storage → Usage** and the project's current [plan allowances](https://supabase.com/pricing).
+The **Use an existing image URL instead** option still supports older assets. Clearing or replacing an image does not delete its stored file. Check **Storage → Usage** and the project's current [plan allowances](https://supabase.com/pricing).
+
+## Delete an image from the website
+
+1. Run migration 003 once and restart/redeploy the updated API.
+2. In `/admin`, click **Delete image** beside an uploaded Supabase image and confirm. This clears the image from the draft and schedules its stored file for deletion.
+3. Click **Save portfolio**. The API validates and saves the portfolio first, then calls Supabase Storage to delete the file. It rejects the save if the image is still used elsewhere in the draft. Conflicting or failed saves do not delete files.
+
+**Clear image** only removes the reference. **Keep stored files** cancels scheduled file deletion while retaining other draft edits. **Reload latest** can discard unsaved removal/deletion requests. Deleting an entire entry does not automatically delete its image: use **Delete image** before removing the entry if you want both removed.
+
+Only URLs generated for this project's `portfolio-images` bucket show the delete action. External images and `/assets/` files cannot be deleted through this feature. If the portfolio saves but Storage deletion fails, the editor reports the remaining files and lets you save again to retry; it does not claim those files were deleted. Files that were already removed outside the website may need **Keep stored files** to dismiss their retry request.
+
+Deletion uses the Storage API, not direct SQL. If object versioning is enabled, older versions may be retained and still use storage; deleting the current object does not revoke copies already downloaded or cached. [Supabase deletion behavior](https://supabase.com/docs/guides/storage/management/delete-objects)
 
 ## 5. Retire GCP resources, if you created them
 

@@ -9,13 +9,15 @@ import type { ImageStorage } from '../src/images.js';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
 
 const config = { supabaseUrl: 'https://example.supabase.co', supabaseKey: 'test', origins: ['https://portfolio.example'] };
-function fixture({ role = 'admin', valid = true, conflict = false, dbError = false, images, storageError }: {
+function fixture({ role = 'admin', valid = true, conflict = false, dbError = false, images, storageError, saveError = false, emptyRemoval = false }: {
   role?: string; valid?: boolean; conflict?: boolean; dbError?: boolean; images?: ImageStorage;
   storageError?: { message: string; statusCode: string };
+  saveError?: boolean; emptyRemoval?: boolean;
 } = {}) {
   let written: unknown;
   let writeFilters: unknown[] = [];
   const uploads: { token?: string; bucket: string; path: string; options: unknown }[] = [];
+  const deletions: { token?: string; bucket: string; paths: string[] }[] = [];
   const factory = ((token?: string) => ({
     auth: { getUser: async () => ({ data: { user: valid ? { id: 'owner' } : null }, error: valid ? null : new Error('invalid') }) },
     storage: { from: (bucket: string) => ({
@@ -24,6 +26,11 @@ function fixture({ role = 'admin', valid = true, conflict = false, dbError = fal
         return { data: storageError ? null : { path }, error: storageError || null };
       },
       getPublicUrl: (path: string) => ({ data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/${bucket}/${path}` } }),
+      remove: async (paths: string[]) => {
+        assert.ok(written, 'portfolio must be saved before files are deleted');
+        deletions.push({ token, bucket, paths });
+        return { data: emptyRemoval ? [] : paths.map(name => ({ name })), error: storageError || null };
+      },
     }) },
     from: (table: string) => {
       const builder = {
@@ -33,12 +40,12 @@ function fixture({ role = 'admin', valid = true, conflict = false, dbError = fal
         single: async () => ({ data: dbError ? null : { content: seedPortfolio, version: 0, updated_at: '2026-01-01' }, error: dbError ? new Error('private DB details') : null }),
         maybeSingle: async () => table === 'admins'
           ? { data: role === 'admin' ? { user_id: 'owner' } : null, error: null }
-          : { data: conflict ? null : { ...(written as object), updated_at: '2026-01-02' }, error: null },
+          : { data: conflict || saveError ? null : { ...(written as object), updated_at: '2026-01-02' }, error: saveError ? new Error('save failed') : null },
       };
       return builder;
     },
   })) as unknown as ClientFactory;
-  return { app: createApp(config, factory, images), written: () => written, filters: () => writeFilters, uploads };
+  return { app: createApp(config, factory, images), written: () => written, filters: () => writeFilters, uploads, deletions };
 }
 test('public visitors can read portfolio; credentials are not needed', async () => {
   const { app } = fixture();
@@ -190,4 +197,60 @@ test('upload preflight permits POST from the configured frontend', async () => {
   const result = await request(fixture().app).options('/api/uploads/images').set('Origin', config.origins[0])
     .set('Access-Control-Request-Method', 'POST').set('Access-Control-Request-Headers', 'authorization').expect(204);
   assert.match(result.headers['access-control-allow-methods'], /POST/);
+});
+
+const managedUrl = 'https://example.supabase.co/storage/v1/object/public/portfolio-images/images/2026-12/10000000-0000-4000-8000-000000000001.webp';
+const deletionBody = () => ({ content: structuredClone(seedPortfolio), version: 0, deleteImageUrls: [managedUrl] });
+
+test('admin file deletion runs after a successful save, uses caller credentials and deduplicates paths', async () => {
+  const f = fixture();
+  const body = deletionBody(); body.deleteImageUrls.push(managedUrl);
+  const result = await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(200);
+  assert.deepEqual(result.body.imageDeletion.failedUrls, []);
+  assert.deepEqual(f.deletions, [{ token: 'owner', bucket: 'portfolio-images', paths: ['images/2026-12/10000000-0000-4000-8000-000000000001.webp'] }]);
+});
+test('normal saves and Clear image do not delete stored files', async () => {
+  const f = fixture();
+  const body = deletionBody(); body.deleteImageUrls = []; body.content.profile.imageUrl = '';
+  await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(200);
+  assert.equal(f.deletions.length, 0);
+});
+test('viewers and anonymous requests cannot schedule file deletion', async () => {
+  const f = fixture({ role: 'viewer' });
+  await request(f.app).put('/api/portfolio').send(deletionBody()).expect(401);
+  await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer viewer').send(deletionBody()).expect(403);
+  assert.equal(f.deletions.length, 0);
+});
+test('shared images, foreign project URLs, different buckets and malformed paths are rejected before saving', async () => {
+  for (const url of [managedUrl.replace('example.supabase.co', 'other.supabase.co'), managedUrl.replace('portfolio-images', 'another-bucket'), managedUrl + '?download=1', '/assets/photo.jpg', managedUrl.replace('/images/2026-12/', '/images/../'), 'https://storage.googleapis.com/legacy/image.webp']) {
+    const f = fixture(); const body = deletionBody(); body.deleteImageUrls = [url];
+    await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(400);
+    assert.equal(f.written(), undefined); assert.equal(f.deletions.length, 0);
+  }
+  for (const section of ['profile', 'projects', 'experience', 'achievements', 'hobbies'] as const) {
+    const f = fixture(); const body = deletionBody();
+    if (section === 'profile') body.content.profile.imageUrl = managedUrl + '?cache=1';
+    else body.content[section] = [{ ...body.content.experience[0], imageUrl: managedUrl }];
+    await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(400);
+    assert.equal(f.written(), undefined); assert.equal(f.deletions.length, 0);
+  }
+});
+test('invalid content, save conflicts and database failures leave image files intact', async () => {
+  for (const [options, status] of [[{ conflict: true }, 409], [{ saveError: true }, 503]] as const) {
+    const f = fixture(options);
+    await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(deletionBody()).expect(status);
+    assert.equal(f.deletions.length, 0);
+  }
+  const f = fixture(); const body = deletionBody(); body.content.profile.name = '';
+  await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(body).expect(400);
+  assert.equal(f.deletions.length, 0);
+});
+test('failed or RLS-filtered deletions return retry information while preserving the successful save', async () => {
+  for (const options of [{ storageError: { message: 'private details', statusCode: '403' } }, { emptyRemoval: true }]) {
+    const f = fixture(options);
+    const result = await request(f.app).put('/api/portfolio').set('Authorization', 'Bearer owner').send(deletionBody()).expect(200);
+    assert.equal(result.body.version, 1);
+    assert.deepEqual(result.body.imageDeletion.failedUrls, [managedUrl]);
+    assert.ok(!JSON.stringify(result.body).includes('private details'));
+  }
 });

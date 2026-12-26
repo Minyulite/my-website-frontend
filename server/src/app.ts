@@ -5,7 +5,8 @@ import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { updateSchema } from '../../shared/portfolio.js';
 import type { Database } from './database.js';
-import { createImageStorage, imageUploadRouter, type ImageStorage } from './images.js';
+import { createImageStorage, imageUploadRouter, removeStoredImages, type ImageStorage } from './images.js';
+import { managedImagePath } from '../../shared/uploads.js';
 
 export interface Config { supabaseUrl: string; supabaseKey: string; origins: string[] }
 export type ClientFactory = (token?: string) => SupabaseClient<Database>;
@@ -49,12 +50,24 @@ export function createApp(config: Config, factory?: ClientFactory, images: Image
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: 'Please check the portfolio fields.', issues: parsed.error.issues }); return; }
     const { content, version } = parsed.data;
+    const deleteImageUrls = [...new Set(parsed.data.deleteImageUrls)];
+    if (deleteImageUrls.some(url => !managedImagePath(url, config.supabaseUrl))) {
+      res.status(400).json({ error: 'Only images uploaded to this project’s portfolio-images bucket can be deleted.' }); return;
+    }
+    const referenced = new Set([content.profile.imageUrl, ...[...content.projects, ...content.experience, ...content.achievements, ...content.hobbies].map(item => item.imageUrl)]
+      .map(url => managedImagePath(url.split(/[?#]/, 1)[0], config.supabaseUrl)).filter(Boolean));
+    if (deleteImageUrls.some(url => referenced.has(managedImagePath(url, config.supabaseUrl)))) {
+      res.status(400).json({ error: 'An image marked for deletion is still used elsewhere. Clear its other uses before saving, or keep the stored file.' }); return;
+    }
     const db = res.locals.db as SupabaseClient<Database>;
     const { data, error } = await db.from('portfolio').update({ content, version: version + 1 })
       .eq('id', 1).eq('version', version).select('content,version,updated_at').maybeSingle();
     if (error) { res.status(503).json({ error: 'Unable to save the portfolio.' }); return; }
     if (!data) { res.status(409).json({ error: 'Someone saved a newer version. Reload the editor before saving again.' }); return; }
-    res.json(data);
+    // Save first: invalid inputs, database failures and stale versions must never delete files.
+    // Storage's DELETE policy also protects images referenced by the saved portfolio.
+    const failedUrls = await removeStoredImages(deleteImageUrls, db, config.supabaseUrl);
+    res.json({ ...data, imageDeletion: { failedUrls } });
   });
   app.use((_req, res) => { res.status(404).json({ error: 'Endpoint not found.' }); });
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {

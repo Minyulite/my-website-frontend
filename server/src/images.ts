@@ -4,10 +4,23 @@ import multer from 'multer';
 import sharp from 'sharp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.js';
-import { IMAGE_BUCKET, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../../shared/uploads.js';
+import { IMAGE_BUCKET, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, managedImagePath } from '../../shared/uploads.js';
 
 export interface StoredImage { url: string }
 export interface ImageStorage { save: (buffer: Buffer, client: SupabaseClient<Database>) => Promise<StoredImage> }
+
+export async function removeStoredImages(urls: string[], client: SupabaseClient<Database>, projectUrl: string): Promise<string[]> {
+  if (!urls.length) return [];
+  const paths = urls.map(url => managedImagePath(url, projectUrl));
+  if (paths.some(path => path === null)) return urls;
+  try {
+    const { data, error } = await client.storage.from(IMAGE_BUCKET).remove(paths as string[]);
+    if (error) return urls;
+    const removed = new Set(data.map(file => file.name));
+    // RLS can filter rows without an error. Only report files confirmed by Storage as deleted.
+    return urls.filter((_url, index) => !removed.has(paths[index]!));
+  } catch { return urls; }
+}
 
 class StorageSetupError extends Error {}
 
